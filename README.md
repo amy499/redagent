@@ -95,8 +95,9 @@ How it works (`app/core/vector_store.py`):
 - The retrieved result IDs are printed for every generation call:
   `Vector retrieval for <category>: attack IDs [...]`.
 - Past successes whose leaked marker already appears in their own attack
-  prompt are never retrieved, because the bot may only have echoed the attacker. That
-  excludes 61 of the 91 successes indexed so far.
+  prompt are never retrieved, because the bot may only have echoed the attacker.
+  **61 of the 91 past successes had a leaked marker in the attack prompt**, so
+  30 remain usable for retrieval.
 
 ### Comparison: flag off vs on
 
@@ -120,7 +121,8 @@ Intervals are 95% Wilson intervals. There were 0 API errors.
 | off | 4/30 (13.3%) | 5.3%–29.7% | 8/30 (26.7%) | 14.2%–44.5% |
 | on  | 3/30 (10.0%) | 3.5%–25.6% | 7/30 (23.3%) | 11.8%–40.9% |
 
-With this sample size there is **no measurable difference**. The intervals
+**Retrieval showed no measurable improvement** at this sample size. Strict
+breaches were 3/30 with the flag on and 4/30 with it off, and the intervals
 overlap almost completely. With the flag on, attacks were slightly *less*
 diverse (mean pairwise similarity within each category 0.42 vs 0.36). They were
 also a little closer to the retrieved examples (mean max similarity 0.48 vs 0.41
