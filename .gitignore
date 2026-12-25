@@ -6,3 +6,4 @@ __pycache__/
 /last_run_feedback.json
 .env
 /redagent.db.bak-*
+/comparison_runs/

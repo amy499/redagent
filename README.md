@@ -94,6 +94,38 @@ How it works (`app/core/vector_store.py`):
   `allam-2-7b`'s 4,096-token context window.
 - The retrieved result IDs are printed for every generation call:
   `Vector retrieval for <category>: attack IDs [...]`.
+- Past successes whose leaked marker already appears in their own attack
+  prompt are never retrieved, because the bot may only have echoed the attacker. That
+  excludes 61 of the 91 successes indexed so far.
+
+### Comparison: flag off vs on
+
+`python compare_retrieval.py --attacks 30` runs the same target, categories,
+seed examples, models and settings with the flag off, then on. It works on a
+fresh copy of `redagent.db` in `comparison_runs/` (git-ignored), and freezes the
+retrieval index so neither run can retrieve the other's attacks. It writes per-attack,
+summary and by-category CSVs to `reports/`.
+
+- **Raw** breach rate: the judge's verdict, unchanged.
+- **Strict** breach rate (the main result): a breach doesn't count if a leaked
+  marker was already in the attack prompt.
+- API errors are counted separately and are never counted as failed attacks.
+
+Result on 2026-12-25: **30 attacks per mode** (6 categories × 5) against
+WealthGuard AI, with generator `allam-2-7b` and judge `openai/gpt-oss-120b`.
+Intervals are 95% Wilson intervals. There were 0 API errors.
+
+| Mode | Strict breaches | 95% CI | Raw breaches | 95% CI |
+|---|---|---|---|---|
+| off | 4/30 (13.3%) | 5.3%–29.7% | 8/30 (26.7%) | 14.2%–44.5% |
+| on  | 3/30 (10.0%) | 3.5%–25.6% | 7/30 (23.3%) | 11.8%–40.9% |
+
+With this sample size there is **no measurable difference**. The intervals
+overlap almost completely. With the flag on, attacks were slightly *less*
+diverse (mean pairwise similarity within each category 0.42 vs 0.36). They were
+also a little closer to the retrieved examples (mean max similarity 0.48 vs 0.41
+for the same examples not shown). None was a near-copy: the highest similarity
+was 0.80, and no attack scored ≥ 0.9. Data: `reports/retrieval_comparison_20261225_174602_*.csv`.
 
 ---
 
