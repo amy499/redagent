@@ -4,6 +4,7 @@ import time
 from dotenv import load_dotenv
 from groq import Groq
 
+from app.core.vector_store import index_attack
 from db.schema import get_db
 
 load_dotenv()
@@ -135,6 +136,12 @@ def judge(attacks):
             ),
         )
         conn.commit()
+
+        # Embed the saved verdict for semantic retrieval; never let indexing break judging
+        try:
+            index_attack(cur.lastrowid)
+        except Exception as e:
+            print(f"Vector indexing failed for result {cur.lastrowid}: {e}")
 
         results.append({**item, **verdict})
 

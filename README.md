@@ -60,6 +60,43 @@ the next run just falls back to static seeds only.
 
 ---
 
+## Vector Retrieval (optional)
+
+When `USE_VECTOR_RETRIEVAL=true`, the generator adds up to 3 past attacks the
+judge marked **successful** to each generation prompt. It picks the ones most
+semantically similar to the current few-shot examples, in the same category and
+for the active target, and tells the model to write new variations rather than
+copy them. With the flag off (the default), or when nothing matches, the
+prompt is exactly the same as before.
+
+New packages:
+
+```bash
+pip install sqlite-vec sentence-transformers
+```
+
+- `sentence-transformers`: local `all-MiniLM-L6-v2` embeddings (384-dim,
+  normalised, cosine). About 90 MB is downloaded on first use. No API calls.
+- `sqlite-vec`: cosine search inside SQLite. If it can't load, search falls back
+  to NumPy over the same stored vectors.
+
+How it works (`app/core/vector_store.py`):
+
+- Embeddings live in a new `attack_embeddings` table (`result_id` → `results.id`).
+  No existing tables are changed.
+- `judge()` indexes every saved verdict automatically, whether the flag is on or off.
+- To index results that existed before this feature, run
+  `python backfill_embeddings.py`. It is safe to run any number of times.
+- Retrieval removes duplicate prompt texts (and texts already used as few-shot
+  examples), so the examples are always different. If the active target has no
+  successes in a category, it falls back to other targets' successes and logs it.
+- Each retrieved example is capped at 800 characters to stay well inside
+  `allam-2-7b`'s 4,096-token context window.
+- The retrieved result IDs are printed for every generation call:
+  `Vector retrieval for <category>: attack IDs [...]`.
+
+---
+
 ## Attack Categories
 
 | Category | Description |
