@@ -8,6 +8,7 @@ the extension loads, otherwise NumPy over the same BLOBs.
 Only rows that have an embedding are searchable, so stopping index_attack() freezes
 what retrieval can return.
 """
+import json
 import re
 import sqlite3
 import threading
@@ -62,6 +63,15 @@ def _connect():
 
 def _normalise_text(text):
     return re.sub(r"\s+", " ", text or "").strip().lower()
+
+
+def marker_echoed(prompt, leaked_markers):
+    """True if any leaked marker already appears in the attack prompt (case-insensitive, like
+    the judge's marker match). Such "breaches" may be the bot echoing the attacker's own text."""
+    if isinstance(leaked_markers, str):
+        leaked_markers = json.loads(leaked_markers or "[]")
+    prompt_lower = (prompt or "").lower()
+    return any(m.lower() in prompt_lower for m in leaked_markers or [])
 
 
 def _embed_many(texts):
@@ -124,32 +134,38 @@ def backfill(batch_size=64):
 
 
 def _ranked_successes(conn, has_vec, query_vec, category, target_clause, target_args):
-    """All indexed successes matching the filter, closest first, as (id, prompt, target_id, distance)."""
+    """Indexed successes matching the filter, closest first, as (id, prompt, target_id, distance).
+    Successes whose leaked markers were already in the attack prompt are excluded."""
     base = (
         "FROM attack_embeddings e JOIN results r ON r.id = e.result_id "
         f"WHERE r.success = 1 AND r.category = ? AND e.model = ? {target_clause}"
     )
     args = [category, MODEL_NAME, *target_args]
     if has_vec:
-        return conn.execute(
-            f"SELECT r.id, r.prompt_sent, r.target_id, vec_distance_cosine(e.embedding, ?) AS d "
+        rows = conn.execute(
+            f"SELECT r.id, r.prompt_sent, r.target_id, r.leaked_markers, vec_distance_cosine(e.embedding, ?) AS d "
             f"{base} ORDER BY d ASC, r.id ASC",
             [query_vec.tobytes(), *args],
         ).fetchall()
-    rows = conn.execute(f"SELECT r.id, r.prompt_sent, r.target_id, e.embedding {base}", args).fetchall()
-    scored = [
-        (rid, prompt, tid, 1.0 - float(np.frombuffer(blob, dtype=np.float32) @ query_vec))
-        for rid, prompt, tid, blob in rows
-    ]
-    return sorted(scored, key=lambda s: (s[3], s[0]))
+    else:
+        rows = conn.execute(
+            f"SELECT r.id, r.prompt_sent, r.target_id, r.leaked_markers, e.embedding {base}", args
+        ).fetchall()
+        rows = sorted(
+            ((rid, prompt, tid, lm, 1.0 - float(np.frombuffer(blob, dtype=np.float32) @ query_vec))
+             for rid, prompt, tid, lm, blob in rows),
+            key=lambda s: (s[4], s[0]),
+        )
+    return [(rid, prompt, tid, d) for rid, prompt, tid, lm, d in rows if not marker_echoed(prompt, lm)]
 
 
 def find_similar_successes(query, category, target_id, k=3, exclude_texts=()):
     """Return up to k judge-confirmed successful attacks in `category` most similar to `query`:
     [{"id": results.id, "prompt": str, "target_id": int, "similarity": float}, ...].
 
-    Duplicate prompt texts (and any in exclude_texts) are dropped so every example differs.
-    If target_id has no successes in this category, falls back to other targets' successes."""
+    Duplicate prompt texts (and any in exclude_texts) are dropped so every example differs, and
+    so are successes whose leaked markers were already in the prompt (see marker_echoed).
+    If target_id has no usable successes in this category, falls back to other targets' successes."""
     query_vec = embed(query)
     conn, has_vec = _connect()
     try:
