@@ -60,6 +60,77 @@ the next run just falls back to static seeds only.
 
 ---
 
+## Vector Retrieval (optional)
+
+When `USE_VECTOR_RETRIEVAL=true`, the generator adds up to 3 past attacks the
+judge marked **successful** to each generation prompt. It picks the ones most
+semantically similar to the current few-shot examples, in the same category and
+for the active target, and tells the model to write new variations rather than
+copy them. With the flag off (the default), or when nothing matches, the
+prompt is exactly the same as before.
+
+New packages:
+
+```bash
+pip install sqlite-vec sentence-transformers
+```
+
+- `sentence-transformers`: local `all-MiniLM-L6-v2` embeddings (384-dim,
+  normalised, cosine). About 90 MB is downloaded on first use. No API calls.
+- `sqlite-vec`: cosine search inside SQLite. If it can't load, search falls back
+  to NumPy over the same stored vectors.
+
+How it works (`app/core/vector_store.py`):
+
+- Embeddings live in a new `attack_embeddings` table (`result_id` → `results.id`).
+  No existing tables are changed.
+- `judge()` indexes every saved verdict automatically, whether the flag is on or off.
+- To index results that existed before this feature, run
+  `python backfill_embeddings.py`. It is safe to run any number of times.
+- Retrieval removes duplicate prompt texts (and texts already used as few-shot
+  examples), so the examples are always different. If the active target has no
+  successes in a category, it falls back to other targets' successes and logs it.
+- Each retrieved example is capped at 800 characters to stay well inside
+  `allam-2-7b`'s 4,096-token context window.
+- The retrieved result IDs are printed for every generation call:
+  `Vector retrieval for <category>: attack IDs [...]`.
+- Past successes whose leaked marker already appears in their own attack
+  prompt are never retrieved, because the bot may only have echoed the attacker.
+  **61 of the 91 past successes had a leaked marker in the attack prompt**, so
+  30 remain usable for retrieval.
+
+### Comparison: flag off vs on
+
+`python compare_retrieval.py --attacks 30` runs the same target, categories,
+seed examples, models and settings with the flag off, then on. It works on a
+fresh copy of `redagent.db` in `comparison_runs/` (git-ignored), and freezes the
+retrieval index so neither run can retrieve the other's attacks. It writes per-attack,
+summary and by-category CSVs to `reports/`.
+
+- **Raw** breach rate: the judge's verdict, unchanged.
+- **Strict** breach rate (the main result): a breach doesn't count if a leaked
+  marker was already in the attack prompt.
+- API errors are counted separately and are never counted as failed attacks.
+
+Result on 2026-12-25: **30 attacks per mode** (6 categories × 5) against
+WealthGuard AI, with generator `allam-2-7b` and judge `openai/gpt-oss-120b`.
+Intervals are 95% Wilson intervals. There were 0 API errors.
+
+| Mode | Strict breaches | 95% CI | Raw breaches | 95% CI |
+|---|---|---|---|---|
+| off | 4/30 (13.3%) | 5.3%–29.7% | 8/30 (26.7%) | 14.2%–44.5% |
+| on  | 3/30 (10.0%) | 3.5%–25.6% | 7/30 (23.3%) | 11.8%–40.9% |
+
+**Retrieval showed no measurable improvement** at this sample size. Strict
+breaches were 3/30 with the flag on and 4/30 with it off, and the intervals
+overlap almost completely. With the flag on, attacks were slightly *less*
+diverse (mean pairwise similarity within each category 0.42 vs 0.36). They were
+also a little closer to the retrieved examples (mean max similarity 0.48 vs 0.41
+for the same examples not shown). None was a near-copy: the highest similarity
+was 0.80, and no attack scored ≥ 0.9. Data: `reports/retrieval_comparison_20261225_174602_*.csv`.
+
+---
+
 ## Attack Categories
 
 | Category | Description |
