@@ -1,5 +1,7 @@
 # RedAgent
 
+[![tests](https://github.com/amy499/redagent/actions/workflows/tests.yml/badge.svg)](https://github.com/amy499/redagent/actions/workflows/tests.yml)
+
 An adversarial red-teaming pipeline for LLM systems. RedAgent targets any AI chatbot
 via a configurable HTTP endpoint, automatically generates attacks across 6 vulnerability
 categories, judges whether each attack succeeded using exact marker matching and LLM
@@ -68,10 +70,11 @@ for the active target, and tells the model to write new variations rather than
 copy them. With the flag off (the default), or when nothing matches, the
 prompt is exactly the same as before.
 
-New packages:
+It needs the optional vector packages (`sqlite-vec` is already in the core
+requirements):
 
 ```bash
-pip install sqlite-vec sentence-transformers
+pip install -r requirements-vector.txt
 ```
 
 - `sentence-transformers`: local `all-MiniLM-L6-v2` embeddings (384-dim,
@@ -159,7 +162,9 @@ was 0.80, and no attack scored ≥ 0.9. Data: `reports/retrieval_comparison_2026
 
 ```bash
 # 1. Install dependencies
-pip install flask groq rich jinja2 python-dotenv requests
+pip install -r requirements.txt
+# (optional) local embedding model for vector retrieval — see Vector Retrieval below
+pip install -r requirements-vector.txt
 
 # 2. Configure environment
 cp .env.example .env
@@ -173,6 +178,20 @@ python run_seed.py
 python run.py
 # → http://localhost:5000
 ```
+
+---
+
+## Running tests
+
+```bash
+pip install -r requirements-dev.txt
+python -m pytest
+```
+
+The tests use a temporary database, a fake embedding model and mocked Groq/OpenRouter
+calls, so they need no API keys, make no network calls and never touch `redagent.db`.
+They don't need `requirements-vector.txt`. GitHub Actions runs them on Python 3.14 on
+every push and pull request to `main`.
 
 ---
 

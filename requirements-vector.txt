@@ -1,0 +1,8 @@
+# Optional: local embedding model for vector retrieval (USE_VECTOR_RETRIEVAL,
+# backfill_embeddings.py, and indexing new verdicts). Without these the app still
+# runs and judging still saves verdicts; new verdicts just aren't embedded.
+# Not installed in CI: the tests use a fake embedding model.
+-r requirements.txt
+sentence-transformers==6.3.0
+torch==2.14.1
+transformers==5.18.0
