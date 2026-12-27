@@ -1,0 +1,40 @@
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+
+      # Core app + pytest only. The vector packages (requirements-vector.txt) are deliberately
+      # not installed: tests use a fake embedding model, and must pass without them.
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+
+      - name: Check vector packages are absent
+        run: |
+          python -c "import importlib.util as u, sys; bad=[m for m in ('sentence_transformers','torch','transformers') if u.find_spec(m)]; print('unexpected:', bad) if bad else None; sys.exit(1 if bad else 0)"
+
+      # No secrets are used: tests set dummy API keys and mock every Groq/OpenRouter call.
+      - name: Run tests
+        run: python -m pytest -v
